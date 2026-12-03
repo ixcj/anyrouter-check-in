@@ -48,6 +48,8 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y xvfb fonts-noto-color-emoji fonts-freefont-ttf fonts-unifont \
           fonts-ipafont-gothic fonts-wqy-zenhei fonts-tlwg-loma-otf
+        # Chromium 运行库（libnss3/libnspr4/libgbm 等）；自托管 runner 镜像默认不带
+        uv run playwright install-deps chromium
 
     - name: 缓存 CloakBrowser 二进制
       uses: actions/cache@v5

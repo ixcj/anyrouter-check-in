@@ -44,12 +44,22 @@ jobs:
         echo "✅ 环境初始化完成"
 
     - name: 安装系统依赖
+      shell: bash
       run: |
+        cat /etc/os-release || true
         sudo apt-get update
         sudo apt-get install -y xvfb fonts-noto-color-emoji fonts-freefont-ttf fonts-unifont \
           fonts-ipafont-gothic fonts-wqy-zenhei fonts-tlwg-loma-otf
-        # Chromium 运行库（libnss3/libnspr4/libgbm 等）；自托管 runner 镜像默认不带
-        uv run playwright install-deps chromium
+        # Chromium 运行库；自托管 runner 镜像默认不带。
+        # Ubuntu 24.04+/Debian 13+ 部分包改名为 *t64，存在则优先使用。
+        pkgs=()
+        for p in libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libdbus-1-3 \
+          libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 \
+          libcairo2 libasound2 libatspi2.0-0 libglib2.0-0 libx11-6 libx11-xcb1 libxcb1 libxext6 \
+          libxshmfence1 libexpat1 libfontconfig1 libfreetype6 ca-certificates; do
+          if apt-cache show "${p}t64" >/dev/null 2>&1; then pkgs+=("${p}t64"); else pkgs+=("$p"); fi
+        done
+        sudo apt-get install -y --no-install-recommends "${pkgs[@]}"
 
     - name: 缓存 CloakBrowser 二进制
       uses: actions/cache@v5
@@ -61,8 +71,19 @@ jobs:
           ${{ runner.os }}-cloakbrowser-
 
     - name: 安装 CloakBrowser
+      shell: bash
       run: |
         uv run python -m cloakbrowser install
+        # 自检：缺少任何共享库都在这里直接失败，避免签到阶段才报 exitCode=127
+        missing=""
+        for bin in ~/.cloakbrowser/chromium-*/chrome; do
+          [ -x "$bin" ] || continue
+          echo "检查 $bin"
+          missing+=$(ldd "$bin" | grep "not found" || true)
+        done
+        if [ -n "$missing" ]; then
+          echo "❌ Chromium 缺少系统库:"; echo "$missing"; exit 1
+        fi
         echo "✅ CloakBrowser 安装完成"
 
     - name: 恢复余额历史缓存
